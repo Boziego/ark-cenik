@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARK ceník</title>
+<link rel="icon" href="img/rex.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Poppins:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="nav"><div class="wrap">
+  <span class="brand"><img src="img/rex.webp" alt="" width="34" height="34"><span id="title">ARK ceník</span></span>
+</div></div>
+<header class="hero"><div class="wrap">
+  <div>
+    <p class="crumbs">Ceník</p>
+    <h1 id="headline">Dinové na prodej</h1>
+    <p id="subtitle"></p>
+    <p id="contact"></p>
+  </div>
+  <div class="admin" id="admin" hidden>
+    <button class="btn glass" id="converterBtn">Upravit převodník</button>
+    <button class="btn glass" id="settingsBtn">Nastavení</button>
+    <button class="btn primary" id="addBtn">Přidat dina</button>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<div class="bar">
+  <input id="search" type="search" placeholder="Hledat dina" aria-label="Hledat dina">
+  <label>Seřadit
+    <select id="sort">
+      <option value="name">dle jména</option>
+      <option value="level">dle levelu</option>
+      <option value="variants">dle počtu variant</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="imprint" autocomplete="off"> Hodnoty se 100% imprintem</label>
+</div>
+
+<main id="grid" class="grid"></main>
+<p id="empty" class="empty" hidden></p>
+</div>
+<div id="toast" class="toast" role="status" popover="manual"></div>
+
+<dialog id="editor"><form method="dialog" id="editForm"></form></dialog>
+<dialog id="settings"><form method="dialog" id="settingsForm"></form></dialog>
+<dialog id="converter"><form method="dialog" id="converterForm"></form></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
