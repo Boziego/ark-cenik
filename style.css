@@ -17,6 +17,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav { position: sticky; top: 0; z-index: 5; background: rgb(22 24 27 / .82); backdrop-filter: blur(10px); border-bottom: 1px solid rgb(255 255 255 / .06); color: #fff; }
 .nav .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; min-height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; font: 600 1.15rem var(--title); overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 4px; margin-right: -14px; }
+.tabs a { color: rgb(255 255 255 / .75); text-decoration: none; font-weight: 600; padding: 8px 14px; border-radius: 8px; }
+.tabs a:hover { color: #fff; background: rgb(255 255 255 / .08); }
+.tabs a[aria-current] { color: #fff; background: rgb(255 255 255 / .16); }
 
 .hero { margin-top: -61px; color: #fff; background:
   linear-gradient(90deg, rgb(10 12 14 / .88), rgb(10 12 14 / .6), rgb(10 12 14 / .3)),
@@ -47,7 +51,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 24px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 1px 2px rgb(0 0 0 / .03), 0 12px 32px -18px rgb(20 30 50 / .18); }
-.scene { position: relative; height: 220px; display: grid; place-items: center; background: radial-gradient(ellipse 75% 65% at 50% 60%, #6d929d, #3b5661 62%, #2a3f48); }
+.scene { position: relative; overflow: hidden; height: 220px; display: grid; place-items: center; background: radial-gradient(ellipse 75% 65% at 50% 60%, #6d929d, #3b5661 62%, #2a3f48); }
+.scene img { width: 100%; height: 100%; min-height: 0; object-fit: contain; padding: 10px; }
+.scene img.cover { object-fit: cover; padding: 0; }
 .scene canvas { width: 212px; height: 212px; }
 .body { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
 .body > div:first-child { background: linear-gradient(90deg, var(--tint), transparent); margin: 0 -20px; padding: 14px 20px; }
@@ -118,6 +124,7 @@ dialog h3 { font-size: 1.05rem; margin-bottom: 8px; }
   .wrap { padding-inline: 16px; }
   .nav { position: static; }
   .nav .wrap { padding-block: 10px; }
+  .tabs { margin: 4px 0 0 -14px; }
   .hero { margin-top: 0; }
   .hero .wrap { padding-block: 36px; }
   dialog form { padding: 18px 14px; }

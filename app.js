@@ -1,4 +1,4 @@
-// Hlavní skript stránky: karty dinů, hledání a okna pro úpravy.
+// Hlavní skript stránky: karty dinů a bossů, hledání a okna pro úpravy.
 import { STATS, shownStats, level, statValue, formatStat, readLibrary, withVariants, variantName } from './stats.js';
 import { paint } from './paint.js';
 
@@ -114,29 +114,88 @@ function card(d, from) {
   return el;
 }
 
-function render() {
-  const s = data.settings;
-  document.title = $('title').textContent = s.title || 'ARK ceník';
-  $('subtitle').textContent = s.subtitle || '';
-  $('headline').textContent = s.headline || 'Dinové na prodej';
-  $('contact').textContent = s.contact || '';
+function bossCard(b) {
+  const el = document.createElement('article');
+  el.className = 'card';
+  el.innerHTML = `
+    <div class="scene">${bossImage(b)}</div>
+    <div class="body">
+      <div><div class="head"><h2>${esc(b.name)}</h2><span class="lvl">${esc(b.map)}</span></div></div>
+      ${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}
+      ${priceTable(b.price)}
+      ${isAdmin ? '<button class="btn edBtn">Upravit</button>' : ''}
+    </div>`;
+  el.querySelector('.edBtn')?.addEventListener('click', () => openBossEditor(b));
+  return el;
+}
 
-  const q = $('search').value.trim().toLocaleLowerCase('cs'), sort = $('sort').value;
+// cover = fotka bez průhlednosti, vyplní celou plochu
+const bossImage = (b, src = `img/boss/${b.img}`) => b.img ? `<img class="${b.cover ? 'cover' : ''}" src="${esc(src)}" alt="${esc(b.name)}">` : '';
+
+const showsBosses = () => location.hash === '#bossove';
+
+function dinoCards(q) {
   const list = data.dinos.filter(d => byId.has(d.species)
     && `${d.title} ${byId.get(d.species).name}`.toLocaleLowerCase('cs').includes(q));
   const key = {
     name: () => 0,
     level: d => level(d.variants[shownIndex(d)].levels), // level, který je na kartě vidět
     variants: d => d.variants.length,
-  }[sort];
+  }[$('sort').value];
   list.sort((a, b) => key(b) - key(a) || nameOf(a).localeCompare(nameOf(b), 'cs'));
-  $('grid').replaceChildren(...list.map(d => card(d)));
-  $('empty').hidden = list.length > 0;
-  $('empty').textContent = data.dinos.length ? 'Tomuhle hledání nic neodpovídá.'
-    : isAdmin ? 'Ceník je prázdný. Začni tlačítkem Přidat dina.' : 'Ceník se připravuje.';
+  return list.map(d => card(d));
+}
+
+function bossCards(q) {
+  const list = data.bosses.filter(b => `${b.name} ${b.map}`.toLocaleLowerCase('cs').includes(q));
+  const maps = data.bosses.map(b => b.map);
+  list.sort({
+    map: (a, b) => maps.indexOf(a.map) - maps.indexOf(b.map), // mapy v pořadí, v jakém byly přidané
+    name: (a, b) => a.name.localeCompare(b.name, 'cs'),
+    price: (a, b) => (b.price ?? -1) - (a.price ?? -1),
+  }[$('sortBoss').value]);
+  return list.map(bossCard);
+}
+
+function render() {
+  const s = data.settings, bosses = showsBosses();
+  document.title = $('title').textContent = s.title || 'ARK ceník';
+  $('subtitle').textContent = s.subtitle || '';
+  $('headline').textContent = bosses ? s.headlineBoss || 'Bossové' : s.headline || 'Dinové na prodej';
+  $('contact').textContent = s.contact || '';
+
+  for (const [id, on] of [['tabDinos', !bosses], ['tabBosses', bosses]]) {
+    if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
+  }
+  $('sort').hidden = $('imprintBox').hidden = bosses;
+  $('sortBoss').hidden = !bosses;
+  $('search').placeholder = bosses ? 'Hledat bosse nebo mapu' : 'Hledat dina';
+  $('addBtn').textContent = bosses ? 'Přidat bosse' : 'Přidat dina';
+
+  const q = $('search').value.trim().toLocaleLowerCase('cs');
+  const cards = bosses ? bossCards(q) : dinoCards(q);
+  $('grid').replaceChildren(...cards);
+  $('empty').hidden = cards.length > 0;
+  $('empty').textContent = (bosses ? data.bosses : data.dinos).length ? 'Tomuhle hledání nic neodpovídá.'
+    : isAdmin ? `Zatím tu nic není. Začni tlačítkem ${$('addBtn').textContent}.` : 'Ceník se připravuje.';
 }
 
 /* ---------- úpravy ---------- */
+
+const priceText = price => price == null ? '' : nf.format(price);
+
+// Tisíce se oddělují už při psaní, kurzor se proto vrací podle počtu číslic za ním.
+function readPrice(el) {
+  const after = el.value.slice(el.selectionStart).replace(/\D/g, '').length;
+  const digits = el.value.replace(/,.*/, '').replace(/\D/g, '').slice(0, 12);
+  const price = digits ? +digits : null;
+  el.value = priceText(price);
+  let pos = el.value.length;
+  for (let left = after; left > 0 && pos > 0;) if (/\d/.test(el.value[--pos])) left--;
+  if (/\s/.test(el.value[pos - 1] ?? '')) pos--; // před mezeru, ať Backspace maže číslici
+  el.setSelectionRange(pos, pos);
+  return price;
+}
 
 // Upravuje se kopie (d), takže Zrušit nic nezmění. Bez parametru orig se zakládá nový din.
 function openEditor(orig) {
@@ -202,7 +261,7 @@ function openEditor(orig) {
     $('edVariantName').hidden = !many;
     $('edVName').value = v.name;
   };
-  const showVariant = x => { v = x; drawVariants(); drawFields(); $('edPrice').value = v.price == null ? '' : nf.format(v.price); };
+  const showVariant = x => { v = x; drawVariants(); drawFields(); $('edPrice').value = priceText(v.price); };
   const drawLibrary = () => {
     const pick = $('libPick'), groups = new Map();
     pick.hidden = !library.length;
@@ -261,17 +320,7 @@ function openEditor(orig) {
     e.target.nextElementSibling.style.background = css(+e.target.value);
     refresh();
   };
-  // Tisíce se oddělují už při psaní, kurzor se proto vrací podle počtu číslic za ním.
-  $('edPrice').oninput = e => {
-    const el = e.target, after = el.value.slice(el.selectionStart).replace(/\D/g, '').length;
-    const digits = el.value.replace(/,.*/, '').replace(/\D/g, '').slice(0, 12);
-    v.price = digits ? +digits : null;
-    el.value = digits ? nf.format(v.price) : '';
-    let pos = el.value.length;
-    for (let left = after; left > 0 && pos > 0;) if (/\d/.test(el.value[--pos])) left--;
-    if (/\s/.test(el.value[pos - 1] ?? '')) pos--; // před mezeru, ať Backspace maže číslici
-    el.setSelectionRange(pos, pos);
-  };
+  $('edPrice').oninput = e => { v.price = readPrice(e.target); };
   $('edCancel').onclick = () => $('editor').close();
   if (orig) $('edDelete').onclick = async () => {
     if (confirm(`Smazat ${nameOf(orig)} z ceníku?`) && await save({ ...data, dinos: data.dinos.filter(x => x.id !== d.id) })) $('editor').close();
@@ -299,11 +348,87 @@ function openEditor(orig) {
   $('editor').showModal();
 }
 
+function openBossEditor(orig) {
+  const b = structuredClone(orig ?? { id: crypto.randomUUID(), name: '', map: '', price: null, note: '', img: '', cover: false });
+  let upload = null; // nový obrázek, odešle se až při uložení
+  $('editForm').innerHTML = `
+    <h2>${orig ? 'Upravit bosse' : 'Přidat bosse'}</h2>
+    <div class="edit">
+      <div>
+        <div class="scene" id="bossScene">${bossImage(b)}</div>
+        <label class="field"><span>Obrázek</span><input type="file" accept="image/*" id="bossFile"></label>
+        <button type="button" class="btn" id="bossNoImg">Odebrat obrázek</button>
+      </div>
+      <div>
+        <label class="field"><span>Název</span><input id="bossName" required maxlength="60" autocomplete="off" value="${esc(b.name)}"></label>
+        <label class="field"><span>Mapa</span><input id="bossMap" list="mapList" maxlength="40" autocomplete="off" value="${esc(b.map)}"></label>
+        <datalist id="mapList">${[...new Set(data.bosses.map(x => x.map))].map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+        <label class="field"><span>Cena v polymeru</span><input id="edPrice" inputmode="numeric" autocomplete="off" placeholder="Dohodou" value="${priceText(b.price)}"></label>
+        <p class="hint">Na ostatní materiály se přepočítá sama. Když pole necháš prázdné, ukáže se „Dohodou“.</p>
+        <label class="field"><span>Poznámka</span><textarea id="edNote" rows="3" maxlength="500">${esc(b.note)}</textarea></label>
+      </div>
+    </div>
+    <div class="actions">
+      ${orig ? '<button type="button" class="btn danger" id="edDelete">Smazat</button>' : ''}
+      <button type="button" class="btn" id="edCancel">Zrušit</button>
+      <button class="btn primary">Uložit</button>
+    </div>`;
+
+  const setImage = (img, cover, src) => {
+    Object.assign(b, { img, cover });
+    $('bossScene').innerHTML = bossImage(b, src);
+    $('bossNoImg').hidden = !img;
+  };
+  $('bossNoImg').hidden = !b.img;
+  $('bossNoImg').onclick = () => { upload = null; $('bossFile').value = ''; setImage('', false); };
+  $('bossFile').onchange = async e => {
+    if (!e.target.files[0]) return;
+    try {
+      const { blob, cover } = await shrinkImage(e.target.files[0]);
+      upload = blob;
+      setImage('nový', cover, URL.createObjectURL(blob));
+    } catch { toast('Tenhle obrázek nejde načíst.', true); }
+  };
+  $('edPrice').oninput = e => { b.price = readPrice(e.target); };
+  $('edCancel').onclick = () => $('editor').close();
+  if (orig) $('edDelete').onclick = async () => {
+    if (confirm(`Smazat ${orig.name} z ceníku?`) && await save({ ...data, bosses: data.bosses.filter(x => x.id !== b.id) })) $('editor').close();
+  };
+  $('editForm').onsubmit = async e => {
+    e.preventDefault();
+    Object.assign(b, { name: $('bossName').value.trim(), map: $('bossMap').value.trim(), note: $('edNote').value.trim() });
+    if (!b.name) return toast('Vyplň název bosse.', true);
+    if (upload) {
+      try {
+        const r = await fetch('api/obrazek', { method: 'PUT', body: upload });
+        if (!r.ok) throw new Error((await r.json()).error);
+        b.img = (await r.json()).img;
+        upload = null;
+      } catch (err) { return toast(`Obrázek se nenahrál (${err.message}).`, true); }
+    }
+    if (await save({ ...data, bosses: orig ? data.bosses.map(x => x.id === b.id ? b : x) : [...data.bosses, b] })) $('editor').close();
+  };
+  $('editor').showModal();
+}
+
+/** Zmenší obrázek na nejvýš 800 px, převede ho na WebP a zjistí, jestli má průhledné pozadí. */
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  const ctx = c.getContext('2d');
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  const cover = ctx.getImageData(0, 0, c.width, c.height).data.every((x, i) => i % 4 < 3 || x > 250);
+  return { cover, blob: await new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error('WebP')), 'image/webp', 0.88)) };
+}
+
 function openSettings() {
   const s = data.settings;
   $('settingsForm').innerHTML = `<h2>Nastavení</h2>
     <label class="field"><span>Název ceníku</span><input name="title" maxlength="80" value="${esc(s.title)}"></label>
-    <label class="field"><span>Velký nadpis</span><input name="headline" maxlength="80" placeholder="Dinové na prodej" value="${esc(s.headline)}"></label>
+    <label class="field"><span>Nadpis u dinů</span><input name="headline" maxlength="80" placeholder="Dinové na prodej" value="${esc(s.headline)}"></label>
+    <label class="field"><span>Nadpis u bossů</span><input name="headlineBoss" maxlength="80" placeholder="Bossové" value="${esc(s.headlineBoss)}"></label>
     <label class="field"><span>Popis pod nadpisem</span><textarea name="subtitle" rows="2">${esc(s.subtitle)}</textarea></label>
     <label class="field"><span>Kontakt (Discord, jméno ve hře)</span><input name="contact" value="${esc(s.contact)}"></label>
     <div class="actions"><button type="button" class="btn" id="setCancel">Zrušit</button><button class="btn primary">Uložit</button></div>`;
@@ -369,12 +494,14 @@ try {
   if (LOCAL) data = await getJson('api/cenik').then(d => (isAdmin = true, d)).catch(() => null);
   data ??= await getJson('data/cenik.json');
   data.dinos = data.dinos.map(withVariants);
+  data.bosses ??= [];
   $('admin').hidden = !isAdmin;
   $('grid').addEventListener('change', e => { if (e.target.matches('[data-material]')) pickMaterial(e.target.value); });
-  $('addBtn').onclick = () => openEditor();
+  $('addBtn').onclick = () => showsBosses() ? openBossEditor() : openEditor();
+  addEventListener('hashchange', () => { $('search').value = ''; render(); });
   $('settingsBtn').onclick = openSettings;
   $('converterBtn').onclick = openConverter;
-  for (const id of ['search', 'sort', 'imprint']) $(id).addEventListener('input', render);
+  for (const id of ['search', 'sort', 'sortBoss', 'imprint']) $(id).addEventListener('input', render);
   render();
 } catch (e) {
   console.error(e);
