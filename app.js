@@ -23,11 +23,11 @@ const getJson = async url => {
 };
 const css = id => palette[id] ? `rgb(${palette[id].slice(1).join()})` : 'transparent';
 const materials = () => data.settings.materials ?? DEFAULT_MATERIALS;
-let picked = null;
-try { picked = localStorage.getItem('material'); } catch { /* úložiště může být zakázané */ }
-const material = () => materials().find(m => m.name === picked) ?? materials()[0];
+let picked = {}; // id karty → název materiálu, každá karta má vlastní
+try { picked = JSON.parse(localStorage.getItem('materialy')) ?? {}; } catch { /* úložiště může být zakázané */ }
+const material = id => materials().find(m => m.name === picked[id]) ?? materials()[0];
 // Zaokrouhluje se nahoru na celé kusy; toFixed odstraní chyby desetinných čísel.
-const convert = polymer => nf.format(Math.ceil(+(polymer * material().rate).toFixed(6)));
+const convert = (polymer, id) => nf.format(Math.ceil(+(polymer * material(id).rate).toFixed(6)));
 const shownIndex = d => d.variants[selected.get(d.id)] ? selected.get(d.id) : 0;
 const nameOf = d => d.title || byId.get(d.species).name;
 
@@ -68,18 +68,18 @@ function statsTable(sp, levels, before = levels) {
      <td class="val">${formatStat(sp, s.i, statValue(sp, s.i, levels[s.i] || 0, imp, data.settings.statMultipliers))}</td></tr>`).join('')}</table>`;
 }
 
-function priceTable(price) {
+function priceTable(price, id) {
   if (price == null) return '<table class="prices"><tr><th>Cena</th><td>Dohodou</td></tr></table>';
-  return `<div class="priceBox"><label class="pay">Platba v <select data-material>${materials().map(m =>
-    `<option${m === material() ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
-    <table class="prices"><tr><th>Cena</th><td data-polymer="${+price}">${convert(price)}</td></tr></table></div>`;
+  return `<div class="priceBox"><label class="pay">Platba v <select data-material="${esc(id)}">${materials().map(m =>
+    `<option${m === material(id) ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <table class="prices"><tr><th>Cena</th><td data-polymer="${+price}">${convert(price, id)}</td></tr></table></div>`;
 }
 
-function pickMaterial(name) {
-  picked = name;
-  try { localStorage.setItem('material', name); } catch { /* jen se nezapamatuje */ }
-  document.querySelectorAll('[data-material]').forEach(s => { s.value = name; });
-  document.querySelectorAll('[data-polymer]').forEach(e => { e.textContent = convert(+e.dataset.polymer); });
+function pickMaterial(select) {
+  const id = select.dataset.material, cell = select.closest('.priceBox').querySelector('[data-polymer]');
+  picked[id] = select.value;
+  try { localStorage.setItem('materialy', JSON.stringify(picked)); } catch { /* jen se nezapamatuje */ }
+  cell.textContent = convert(+cell.dataset.polymer, id);
 }
 
 /** from = předchozí varianta, proti které se zvýrazní rozdíly */
@@ -99,7 +99,7 @@ function card(d, from) {
       ${from ? `<p class="diffNote">${shownStats(sp).some(s => (from.levels[s.i] || 0) !== (v.levels[s.i] || 0)) ? 'Rozdíl proti variantě' : 'Stejné staty jako varianta'} ${esc(from.name)}</p>` : ''}
       ${statsTable(sp, v.levels, from?.levels)}
       ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
-      ${priceTable(v.price)}
+      ${priceTable(v.price, d.id)}
       ${isAdmin ? '<button class="btn edBtn">Upravit</button>' : ''}
     </div>`;
   paint(el.querySelector('canvas'), sp, v.colors, palette).catch(console.warn);
@@ -122,7 +122,7 @@ function bossCard(b) {
     <div class="body">
       <div><div class="head"><h2>${esc(b.name)}</h2><span class="lvl">${esc(b.map)}</span></div></div>
       ${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}
-      ${priceTable(b.price)}
+      ${priceTable(b.price, b.id)}
       ${isAdmin ? '<button class="btn edBtn">Upravit</button>' : ''}
     </div>`;
   el.querySelector('.edBtn')?.addEventListener('click', () => openBossEditor(b));
@@ -496,7 +496,7 @@ try {
   data.dinos = data.dinos.map(withVariants);
   data.bosses ??= [];
   $('admin').hidden = !isAdmin;
-  $('grid').addEventListener('change', e => { if (e.target.matches('[data-material]')) pickMaterial(e.target.value); });
+  $('grid').addEventListener('change', e => { if (e.target.matches('[data-material]')) pickMaterial(e.target); });
   $('addBtn').onclick = () => showsBosses() ? openBossEditor() : openEditor();
   addEventListener('hashchange', () => { $('search').value = ''; render(); });
   $('settingsBtn').onclick = openSettings;
